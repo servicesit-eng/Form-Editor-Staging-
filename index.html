@@ -1160,7 +1160,7 @@ if(!fields.some(function(f){return INP.indexOf(f.field_type)>=0})){toast('ฟอ
 S.fill={tpl:t.id,fields:fields,data:{},mode:'simple',zoom:0,errors:{}};
 initFillData();$('#fillTitle').textContent=t.name;$('#fillDesc').textContent=t.description||'';
 $('#fillName').value='';$('#fillCid').value='';
-showPub('fill');history.replaceState(null,'','#/fill/'+t.id);setFillMode(S.fill.mode);showPasswordPolicyPopup();
+showPub('fill');history.replaceState(null,'','#/fill/'+t.id);setFillMode(S.fill.mode);
 requestAnimationFrame(function(){if(S.fill.mode==='paper'){S.fill.zoom=fitSheet($('#fillWrap'));applyFillZoom()}})})
 .catch(function(e){toast('โหลดฟอร์มไม่สำเร็จ: '+e.message,{type:'bad',ms:7000});pubGo('forms')})
 .then(function(){fillBusy=false},function(){fillBusy=false})}
@@ -1223,7 +1223,7 @@ if(!e[f.name]&&f.field_type==='date'&&v&&!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v)
 if(!e[f.name]&&isCredentialField(f)&&v&&!textValidationActive(f)){var pe=passwordRuleError(v);if(pe)e[f.name]=pe}
 if(!e[f.name]&&v.length>5000)e[f.name]='ข้อความยาวเกินไป'});
 S.fill.errors=e;return e}
-function focusErr(){var n=Object.keys(S.fill.errors)[0];if(!n)return;
+function focusErr(name){var n=name||Object.keys(S.fill.errors)[0];if(!n)return;
 var f=S.fill.fields.filter(function(x){return x.name===n})[0];if(!f)return;
 var t=S.fill.mode==='simple'?$('#fillSimple').querySelector('[data-card="'+cssEsc(n)+'"]'):$('#fillCanvas').querySelector('[data-fid="'+cssEsc(f.id)+'"]');
 if(t){t.scrollIntoView({block:'center',behavior:'smooth'});var i=t.querySelector('input,textarea,select');if(i)setTimeout(function(){i.focus()},300)}}
@@ -1239,8 +1239,9 @@ if(!name){toast('กรุณากรอกชื่อ-นามสกุล�
 if(!/^[0-9]{13}$/.test(cid)){toast('เลขบัตรประชาชนต้องเป็นตัวเลข 13 หลัก',{type:'warn'});$('#fillCid').focus();return}
 if(S.fill.mode==='paper')Object.assign(S.fill.data,collectFill($('#fillCanvas'),S.fill.fields));
 var e=validateFill();
-if(Object.keys(e).length){markErrors();focusErr();var firstError=Object.keys(e)[0],firstField=S.fill.fields.filter(function(f){return f.name===firstError})[0];
-if(firstField&&isCredentialField(firstField))showPasswordPolicyPopup(e[firstError]);else toast(e[firstError],{type:'warn'});return}
+if(Object.keys(e).length){var firstError=Object.keys(e)[0],passwordErrorField=S.fill.fields.filter(function(f){return isCredentialField(f)&&e[f.name]})[0];
+markErrors();focusErr(passwordErrorField?passwordErrorField.name:firstError);
+if(passwordErrorField)showPasswordPolicyPopup(e[passwordErrorField.name]);else toast(e[firstError],{type:'warn'});return}
 if(!isUuid(S.fill.tpl)){toast('ฟอร์มร่างยังส่งจริงไม่ได้ — ให้ผู้ดูแลบันทึกและเผยแพร่ก่อน',{type:'warn'});return}
 var t=tpl(S.fill.tpl),data=Object.assign({},S.fill.data),btn=$('#fillSend'),oldText=btn.textContent;
 btn.disabled=true;btn.textContent='กำลังส่งคำขอ…';
