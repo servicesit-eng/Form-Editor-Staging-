@@ -423,7 +423,13 @@ textarea.fin{min-height:110px;resize:vertical}
 .pw-toggle{flex:none;border:1px solid var(--ln);border-radius:8px;background:var(--sf);color:var(--p6);font:inherit;font-size:11px;font-weight:600;padding:5px 8px;cursor:pointer}
 .fc.pw-field{position:relative}.fc.pw-field .fci{padding-right:34px}
 .sheet .pw-toggle{position:absolute;right:2px;top:50%;transform:translateY(-50%);font:600 7px 'Noto Sans Thai',sans-serif;padding:1px 3px;border-radius:4px;line-height:1.2}
-.pw-policy-copy{margin:0;text-align:center;font-size:16px;line-height:1.8;font-weight:700;color:var(--p6)}
+.pw-policy-copy{margin:0;text-align:center;font-size:16px;line-height:1.65;font-weight:700;color:var(--p6)}
+.pw-policy-modal{animation:pwPolicyEnter .24s cubic-bezier(.2,.8,.2,1) both}
+@keyframes pwPolicyEnter{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.pw-policy-timer{display:grid;gap:7px;margin-top:16px;color:var(--tx3);font-size:11px;font-weight:600;text-align:center}
+.pw-policy-track{height:4px;overflow:hidden;border-radius:99px;background:var(--ln)}
+.pw-policy-track i{display:block;width:100%;height:100%;transform-origin:left;background:var(--p5);animation:pwPolicyCountdown 7s linear forwards}
+@keyframes pwPolicyCountdown{to{transform:scaleX(0)}}
 .fopts{display:flex;flex-direction:column;gap:8px}
 .fopt{display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border-radius:var(--r2);border:1px solid var(--ln2);background:var(--sf2);cursor:pointer;font-size:14.5px}
 .fopt.on{border-color:var(--p5);background:color-mix(in srgb,var(--cy) 12%,var(--sf));font-weight:600}
@@ -483,7 +489,7 @@ html[data-shell=admin] .aac>*{flex:none}
 .btx{max-width:calc(100vw - 244px)}
 .tbn{padding-inline:7px;font-size:11px}
 }
-@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}.psec{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}.psec{opacity:1;transform:none}.pw-policy-modal{animation:none!important}.pw-policy-track i{animation:none!important;transform:scaleX(1)}}
 @media print{@page{size:210mm 297mm;margin:0}
 body{overflow:visible;background:#fff}
 .topbar,.rail,.bgf,.toasts,.drw,.dsc,.psc,.msc,.ntf,.shead,.toolbar,.bulk,.crumbs,.pfoot,.hero,.subm,.facts,.okact,.stbox,.ftb,.psh{display:none!important}
@@ -980,6 +986,9 @@ if(v.requireDigits&&!/\p{N}/u.test(s))return label+' ต้องมีตัว
 if(v.requireSpecial&&!/[^\p{L}\p{N}\p{M}\s]/u.test(s))return label+' ต้องมีอักขระพิเศษอย่างน้อย 1 ตัว';
 return ''}
 function passwordPolicyText(){return '(ตัวอักษรภาษาอังกฤษพิมพ์เล็ก-พิมพ์ใหญ่ ตัวเลข และอักขระพิเศษ (!, @, $ ฯ.) รวมแล้วไม่น้อยกว่า '+PASSWORD_POLICY.minLength+' ตัวอักษร)'}
+function passwordPolicyPopupText(field){var v=normalizeTextValidation(field&&field.validation),parts=[],min=Math.max(Number(PASSWORD_POLICY.minLength)||8,Number(v.minLength)||0);
+if(v.requireLetters)parts.push('ตัวอักษรไทย/อังกฤษ');parts.push('ตัวเลข','อักขระพิเศษ');
+return 'ต้องมี'+parts.join(' + ')+' รวมอย่างน้อย '+min+' ตัวอักษร'}
 function passwordRuleError(value,policy){policy=policy||PASSWORD_POLICY;if(!value)return '';
 var special=false;for(var i=0;i<value.length;i++){var c=value.charCodeAt(i);if((c>=33&&c<=47)||(c>=58&&c<=64)||(c>=91&&c<=96)||(c>=123&&c<=126)){special=true;break}}
 if(Array.from(value).length<policy.minLength||!/[0-9]/.test(value)||!special)return 'รหัสผ่านไม่เป็นไปตามเงื่อนไข '+passwordPolicyText();return ''}
@@ -1149,13 +1158,14 @@ function csv(rows,name){var q=function(v){return DQ+String(v==null?'':v).split(D
 download(BOMC+rows.map(function(r){return r.map(q).join(',')}).join(CRLF),name,'text/csv;charset=utf-8');
 toast('ส่งออก '+name+' แล้ว',{type:'ok'})}
 function clearPasswordPolicyPopupTimer(){if(passwordPolicyPopupTimer){clearTimeout(passwordPolicyPopupTimer);passwordPolicyPopupTimer=null}}
-function modal(title,body,foot){clearPasswordPolicyPopupTimer();$('#modalTitle').textContent=title;$('#modalBody').innerHTML=body;$('#modalFoot').innerHTML=foot||'';$('#modalFoot').hidden=!foot;$('#modalScrim').hidden=false;
+function modal(title,body,foot){clearPasswordPolicyPopupTimer();var dialog=$('#modalScrim .mod');if(dialog)dialog.classList.remove('pw-policy-modal');$('#modalTitle').textContent=title;$('#modalBody').innerHTML=body;$('#modalFoot').innerHTML=foot||'';$('#modalFoot').hidden=!foot;$('#modalScrim').hidden=false;
 $$('[data-close-modal]',$('#modalScrim')).forEach(function(b){b.onclick=closeModal})}
-function closeModal(){clearPasswordPolicyPopupTimer();$('#modalScrim').hidden=true}
-function showPasswordPolicyPopup(message){if(!S.fill||!(S.fill.fields||[]).some(isCredentialField))return;
-modal(message?'ตรวจสอบรหัสผ่าน':'เงื่อนไขรหัสผ่าน','<p class="pw-policy-copy" role="status">'+esc(message||passwordPolicyText())+'</p>','');
+function closeModal(){clearPasswordPolicyPopupTimer();var dialog=$('#modalScrim .mod');if(dialog)dialog.classList.remove('pw-policy-modal');$('#modalScrim').hidden=true}
+function showPasswordPolicyPopup(field){if(!S.fill||!(S.fill.fields||[]).some(isCredentialField))return;
+ modal('ตรวจสอบรหัสผ่าน','<p class="pw-policy-copy" role="status">'+esc(passwordPolicyPopupText(field))+'</p><div class="pw-policy-timer"><span>ปิดอัตโนมัติใน 7 วินาที</span><div class="pw-policy-track" aria-hidden="true"><i></i></div></div>','');
+ var dialog=$('#modalScrim .mod');if(dialog)dialog.classList.add('pw-policy-modal');
 $$('[data-close-modal]',$('#modalScrim')).forEach(function(b){b.setAttribute('aria-label','ปิดคำแนะนำรหัสผ่าน')});
-passwordPolicyPopupTimer=setTimeout(closeModal,3000)}
+ passwordPolicyPopupTimer=setTimeout(closeModal,7000)}
 $('#modalScrim').onclick=function(e){if(e.target.id==='modalScrim')closeModal()};
 $('#helpScrim').onclick=function(e){if(e.target.id==='helpScrim')$('#helpScrim').hidden=true};
 function openDrawer(kicker,title,body,foot){$('#drawerKicker').textContent=kicker;$('#drawerTitle').textContent=title;
@@ -1331,7 +1341,7 @@ if(S.fill.mode==='paper')Object.assign(S.fill.data,collectFill($('#fillCanvas'),
 var e=validateFill();
 if(Object.keys(e).length){var firstError=Object.keys(e)[0],passwordErrorField=S.fill.fields.filter(function(f){return isCredentialField(f)&&e[f.name]})[0];
 markErrors();focusErr(passwordErrorField?passwordErrorField.name:firstError);
-if(passwordErrorField)showPasswordPolicyPopup(e[passwordErrorField.name]);else toast(e[firstError],{type:'warn'});return}
+if(passwordErrorField)showPasswordPolicyPopup(passwordErrorField);else toast(e[firstError],{type:'warn'});return}
 if(!isUuid(S.fill.tpl)){toast('ฟอร์มร่างยังส่งจริงไม่ได้ — ให้ผู้ดูแลบันทึกและเผยแพร่ก่อน',{type:'warn'});return}
 var t=tpl(S.fill.tpl),data=Object.assign({},S.fill.data),btn=$('#fillSend'),oldText=btn.textContent;
 var idempotencyKey=S.fill.idempotencyKey||requestUuid();S.fill.idempotencyKey=idempotencyKey;S.fill.submitPending=true;S.fill.submitUncertain=false;
