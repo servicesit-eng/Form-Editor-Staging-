@@ -1845,7 +1845,7 @@ var b=S.b,f=b.fields.filter(function(x){return x.id===b.sel})[0];if(!f)return;
 if(key==='picklogo'){$('#logoFile').dataset.target='field';$('#logoFile').dataset.fid=f.id;$('#logoFile').click();return}
 if(key==='sync_mode'&&e.type==='input')return;
 if(!b.armed){pushUndo();b.armed=true;setTimeout(function(){b.armed=false},900)}
-if(key==='sync_mode'){var mode=el.value,next='';if(mode==='submitter_name')next=SYNC_SUBMITTER_NAME;else if(mode==='submitter_cid')next=SYNC_SUBMITTER_CID;else if(mode==='group'&&f.sync_group.indexOf('__')!==0)next=f.sync_group;
+if(key==='sync_mode'){var mode=el.value,next='';if(mode==='submitter_name')next=SYNC_SUBMITTER_NAME;else if(mode==='submitter_cid')next=SYNC_SUBMITTER_CID;else if(mode==='group'&&f.sync_group.indexOf('__')!==0)next=String(f.sync_group||('sync_'+String(f.name||'field').replace(/[^a-z0-9_]/gi,'_'))).slice(0,80);
 if(next!==f.sync_group){f.sync_group=next;LAYOUT.sig='';markDirty();renderLayers();paintBadges()}renderControls();return}
 applyProp(f,key,el)}
 function applyProp(f,key,el){var changed=false;
