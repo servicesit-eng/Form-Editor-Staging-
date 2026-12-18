@@ -423,13 +423,6 @@ textarea.fin{min-height:110px;resize:vertical}
 .pw-toggle{flex:none;border:1px solid var(--ln);border-radius:8px;background:var(--sf);color:var(--p6);font:inherit;font-size:11px;font-weight:600;padding:5px 8px;cursor:pointer}
 .fc.pw-field{position:relative}.fc.pw-field .fci{padding-right:34px}
 .sheet .pw-toggle{position:absolute;right:2px;top:50%;transform:translateY(-50%);font:600 7px 'Noto Sans Thai',sans-serif;padding:1px 3px;border-radius:4px;line-height:1.2}
-.pw-policy-copy{margin:0;text-align:center;font-size:16px;line-height:1.65;font-weight:700;color:var(--p6)}
-.pw-policy-modal{animation:pwPolicyEnter .24s cubic-bezier(.2,.8,.2,1) both}
-@keyframes pwPolicyEnter{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
-.pw-policy-timer{display:grid;gap:7px;margin-top:16px;color:var(--tx3);font-size:11px;font-weight:600;text-align:center}
-.pw-policy-track{height:4px;overflow:hidden;border-radius:99px;background:var(--ln)}
-.pw-policy-track i{display:block;width:100%;height:100%;transform-origin:left;background:var(--p5);animation:pwPolicyCountdown 7s linear forwards}
-@keyframes pwPolicyCountdown{to{transform:scaleX(0)}}
 .fopts{display:flex;flex-direction:column;gap:8px}
 .fopt{display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border-radius:var(--r2);border:1px solid var(--ln2);background:var(--sf2);cursor:pointer;font-size:14.5px}
 .fopt.on{border-color:var(--p5);background:color-mix(in srgb,var(--cy) 12%,var(--sf));font-weight:600}
@@ -489,7 +482,7 @@ html[data-shell=admin] .aac>*{flex:none}
 .btx{max-width:calc(100vw - 244px)}
 .tbn{padding-inline:7px;font-size:11px}
 }
-@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}.psec{opacity:1;transform:none}.pw-policy-modal{animation:none!important}.pw-policy-track i{animation:none!important;transform:scaleX(1)}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}.psec{opacity:1;transform:none}}
 @media print{@page{size:210mm 297mm;margin:0}
 body{overflow:visible;background:#fff}
 .topbar,.rail,.bgf,.toasts,.drw,.dsc,.psc,.msc,.ntf,.shead,.toolbar,.bulk,.crumbs,.pfoot,.hero,.subm,.facts,.okact,.stbox,.ftb,.psh{display:none!important}
@@ -714,7 +707,6 @@ var FT=['label','title','logo','text_input','textarea','date','radio','checkbox'
 var INP=['text_input','textarea','date','radio','checkbox','select','signature','checkbox_agree'];
 var SYNC_SUBMITTER_NAME='__submitter_name',SYNC_SUBMITTER_CID='__submitter_citizen_id';
 var PASSWORD_POLICY={minLength:8,requireDigit:true,requireSpecial:true};
-var passwordPolicyPopupTimer=null;
 var OPT=['radio','checkbox','select'];
 var MAX_FIELDS=200;
 var FTL={label:'ข้อความ',title:'หัวข้อ',logo:'โลโก้',text_input:'ช่องข้อความ',textarea:'ข้อความยาว',date:'วันที่',radio:'ตัวเลือกเดียว',checkbox:'หลายตัวเลือก',select:'รายการเลือก',signature:'ลายเซ็น',checkbox_agree:'ยอมรับข้อตกลง',divider:'เส้นคั่น'};
@@ -791,13 +783,15 @@ var fdate=function(iso){var d=new Date(iso);return isNaN(d)?'—':d.toLocaleStri
 var hue=function(s){var h=0,t=String(s);for(var i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))%360;return h};
 var av=function(n){return 'background:linear-gradient(145deg,hsl('+hue(n)+' 62% 46%),hsl('+((hue(n)+42)%360)+' 68% 38%))'};
 function toast(msg,opt){opt=opt||{};var w=$('#toasts');if(!w)return;
+if(opt.passwordWarning){var previous=$('.password-warning',w);if(previous)previous.remove()}
 while(w.children.length>=3)w.firstElementChild.remove();
 var t=document.createElement('div');t.className='toast '+(opt.type||'info');
 var m={ok:'check',bad:'x',warn:'warn',info:'info'};
 t.innerHTML='<span class="ti">'+ic(m[opt.type||'info'],15)+'</span><b>'+esc(msg)+'</b>'+(opt.undo?'<button class="undo">เลิกทำ</button>':'')+'<button class="tx">'+ic('x',13)+'</button><i class="life"></i>';
+if(opt.passwordWarning){t.classList.add('password-warning');$('.tx',t).setAttribute('aria-label','ปิดคำเตือนรหัสผ่าน')}
 w.appendChild(t);var life=opt.ms||(opt.undo?7000:3400);var bar=$('.life',t);
 bar.style.transition='width '+life+'ms linear';bar.style.width='100%';
-requestAnimationFrame(function(){bar.style.width='0%'});
+requestAnimationFrame(function(){requestAnimationFrame(function(){bar.style.width='0%'})});
 var done=false;var kill=function(){if(done)return;done=true;t.classList.add('out');setTimeout(function(){t.remove()},220)};
 var tm=setTimeout(kill,life);$('.tx',t).onclick=function(){clearTimeout(tm);kill()};
 if(opt.undo)$('.undo',t).onclick=function(){clearTimeout(tm);kill();opt.undo()}}
@@ -837,6 +831,7 @@ throw new Error(isLocal(v)?'รายการนี้ยังเป็นข�
 function get(action,payload,opt){payload=payload||{};opt=opt||{};var wt=opt.token!==false;
 try{guard(payload)}catch(e){return Promise.reject(e)}
 var key=API+'|'+action+'|'+JSON.stringify(payload)+'|'+(wt?'t':'p');
+if(privateCacheActions.indexOf(action)>=0)return rawApi(action,payload,wt);
 var hit=NET.cache.get(key);
 if(hit&&!opt.force&&Date.now()-hit.t<90000)return Promise.resolve(hit.d);
 if(NET.fly.has(key))return NET.fly.get(key);
@@ -904,7 +899,7 @@ get('getFormSubmissions',{templateId:t.id},{force:!!force}).then(function(rows){
 var out=rows.filter(function(s){return isUuid(s.id)}).map(function(s){return{id:String(s.id).toLowerCase(),template_id:t.id,template_name:t.name,
 submitted_by_name:s.submitted_by_name||(s.data&&s.data._submitter_name)||'ไม่ระบุชื่อ',department:(s.data&&s.data.department)||'',
 status:s.status,created_at:s.created_at,archived_at:s.archived_at||null,reviewed_at:s.reviewed_at||null,reviewed_by:s.reviewed_by||null,
-referenceId:s.referenceId,data:s.data||{}}});
+referenceId:s.referenceId,data:safeSubmissionData(s.data,t.fields)}});
 DB.submissions=DB.submissions.filter(function(s){return s.template_id!==t.id||isLocal(s.id)}).concat(out);
 S.loaded.add(t.id);persist();paintCounts();
 if(S.shell==='admin'&&S.sec==='inbox'&&(S.inbox.tpl==='all'||S.inbox.tpl===t.id))render()})
@@ -985,19 +980,21 @@ if(v.requireLetters&&!/\p{L}/u.test(s))return label+' ต้องมีอั�
 if(v.requireDigits&&!/\p{N}/u.test(s))return label+' ต้องมีตัวเลขอย่างน้อย 1 ตัว';
 if(v.requireSpecial&&!/[^\p{L}\p{N}\p{M}\s]/u.test(s))return label+' ต้องมีอักขระพิเศษอย่างน้อย 1 ตัว';
 return ''}
-function passwordPolicyText(){return '(ตัวอักษรภาษาอังกฤษพิมพ์เล็ก-พิมพ์ใหญ่ ตัวเลข และอักขระพิเศษ (!, @, $ ฯ.) รวมแล้วไม่น้อยกว่า '+PASSWORD_POLICY.minLength+' ตัวอักษร)'}
-function passwordPolicyPopupText(field){var v=normalizeTextValidation(field&&field.validation),parts=[],min=Math.max(Number(PASSWORD_POLICY.minLength)||8,Number(v.minLength)||0);
-if(v.requireLetters)parts.push('ตัวอักษรไทย/อังกฤษ');parts.push('ตัวเลข','อักขระพิเศษ');
-return 'ต้องมี'+parts.join(' + ')+' รวมอย่างน้อย '+min+' ตัวอักษร'}
+function passwordPolicyToastText(field){
+var rule=textValidationActive(field)?normalizeTextValidation(field.validation):PASSWORD_POLICY,parts=[];
+if(rule.requireLetters)parts.push('ตัวอักษรไทยหรืออังกฤษ');
+if(rule.requireDigits||rule.requireDigit)parts.push('ตัวเลข');
+if(rule.requireSpecial)parts.push('อักขระพิเศษ');
+var length=rule.minLength?'อย่างน้อย '+rule.minLength+' ตัว':'';
+return 'รหัสผ่าน'+length+(parts.length?(length?' และ':'')+'ต้องมี'+parts.join(' + '):'')}
 function passwordRuleError(value,policy){policy=policy||PASSWORD_POLICY;if(!value)return '';
 var special=false;for(var i=0;i<value.length;i++){var c=value.charCodeAt(i);if((c>=33&&c<=47)||(c>=58&&c<=64)||(c>=91&&c<=96)||(c>=123&&c<=126)){special=true;break}}
-if(Array.from(value).length<policy.minLength||!/[0-9]/.test(value)||!special)return 'รหัสผ่านไม่เป็นไปตามเงื่อนไข '+passwordPolicyText();return ''}
+if(Array.from(value).length<policy.minLength||!/[0-9]/.test(value)||!special)return 'รหัสผ่านต้องมีอย่างน้อย '+policy.minLength+' ตัว มีตัวเลขและอักขระพิเศษ';return ''}
 function safeSubmissionData(data,fields){var out=Object.assign({},data||{});(fields||[]).forEach(function(f){if(isCredentialField(f))delete out[f.name]});return out}
 function clearFillCredentialValues(fields){(fields||[]).forEach(function(f){if(isCredentialField(f)&&S.fill.data)S.fill.data[f.name]=''});
 $$('#fillSimple [data-fn], #fillCanvas [data-fname]').forEach(function(el){var n=el.dataset.fn||el.dataset.fname;
 if((fields||[]).some(function(f){return isCredentialField(f)&&f.name===n}))el.value=''})}
-function applyPasswordPolicy(p){if(!p)return;var n=Number(p.minLength);if(Number.isInteger(n)&&n>=8&&n<=64)PASSWORD_POLICY={minLength:n,requireDigit:true,requireSpecial:true};
-var title=$('#modalTitle'),body=$('#modalBody');if(title&&body&&!$('#modalScrim').hidden&&title.textContent==='เงื่อนไขรหัสผ่าน')body.innerHTML='<p class="pw-policy-copy" role="status">'+esc(passwordPolicyText())+'</p>'}
+function applyPasswordPolicy(p){if(!p)return;var n=Number(p.minLength);if(Number.isInteger(n)&&n>=8&&n<=64)PASSWORD_POLICY={minLength:n,requireDigit:true,requireSpecial:true}}
 function refreshPasswordPolicy(){return rawApi('getPasswordPolicy',{},false).then(applyPasswordPolicy).catch(function(){})}
 function addPasswordToggle(container,input){container.classList.add('pw-field');var b=mk('button','pw-toggle','แสดง');b.type='button';b.dataset.pwToggle='1';b.setAttribute('aria-label','แสดงรหัสผ่าน');container.appendChild(b)}
 function fieldFingerprint(f){return JSON.stringify([f&&f.field_type||'',f&&f.label||'',String(f&&f.value||''),Array.isArray(f&&f.options)?f.options:[],f&&f.required===true,f&&f.auto_grow===true,f&&f.field_group||'',f&&f.sync_group||'',Number(f&&f.pos_x||0),Number(f&&f.pos_y||0),Number(f&&f.width||0),Number(f&&f.height||0),Number(f&&f.font_size||0),f&&f.font_family||'',f&&f.font_weight||'',f&&f.text_color||'',f&&f.bg_color||'',f&&f.border_style||'',f&&f.border_color||'',f&&f.text_align||'',f&&f.default_value||'',f&&f.placeholder||'',f&&f.css_class||'',normalizeTextValidation(f&&f.validation)])}
@@ -1157,15 +1154,9 @@ w.document.write(sheetHTML(fields,data,title,true));w.document.close()}
 function csv(rows,name){var q=function(v){return DQ+String(v==null?'':v).split(DQ).join(DQ+DQ)+DQ};
 download(BOMC+rows.map(function(r){return r.map(q).join(',')}).join(CRLF),name,'text/csv;charset=utf-8');
 toast('ส่งออก '+name+' แล้ว',{type:'ok'})}
-function clearPasswordPolicyPopupTimer(){if(passwordPolicyPopupTimer){clearTimeout(passwordPolicyPopupTimer);passwordPolicyPopupTimer=null}}
-function modal(title,body,foot){clearPasswordPolicyPopupTimer();var dialog=$('#modalScrim .mod');if(dialog)dialog.classList.remove('pw-policy-modal');$('#modalTitle').textContent=title;$('#modalBody').innerHTML=body;$('#modalFoot').innerHTML=foot||'';$('#modalFoot').hidden=!foot;$('#modalScrim').hidden=false;
+function modal(title,body,foot){$('#modalTitle').textContent=title;$('#modalBody').innerHTML=body;$('#modalFoot').innerHTML=foot||'';$('#modalScrim').hidden=false;
 $$('[data-close-modal]',$('#modalScrim')).forEach(function(b){b.onclick=closeModal})}
-function closeModal(){clearPasswordPolicyPopupTimer();var dialog=$('#modalScrim .mod');if(dialog)dialog.classList.remove('pw-policy-modal');$('#modalScrim').hidden=true}
-function showPasswordPolicyPopup(field){if(!S.fill||!(S.fill.fields||[]).some(isCredentialField))return;
- modal('ตรวจสอบรหัสผ่าน','<p class="pw-policy-copy" role="status">'+esc(passwordPolicyPopupText(field))+'</p><div class="pw-policy-timer"><span>ปิดอัตโนมัติใน 7 วินาที</span><div class="pw-policy-track" aria-hidden="true"><i></i></div></div>','');
- var dialog=$('#modalScrim .mod');if(dialog)dialog.classList.add('pw-policy-modal');
-$$('[data-close-modal]',$('#modalScrim')).forEach(function(b){b.setAttribute('aria-label','ปิดคำแนะนำรหัสผ่าน')});
- passwordPolicyPopupTimer=setTimeout(closeModal,7000)}
+function closeModal(){$('#modalScrim').hidden=true}
 $('#modalScrim').onclick=function(e){if(e.target.id==='modalScrim')closeModal()};
 $('#helpScrim').onclick=function(e){if(e.target.id==='helpScrim')$('#helpScrim').hidden=true};
 function openDrawer(kicker,title,body,foot){$('#drawerKicker').textContent=kicker;$('#drawerTitle').textContent=title;
@@ -1173,7 +1164,7 @@ $('#drawerBody').innerHTML=body;$('#drawerFoot').innerHTML=foot||'';$('#drawer')
 function closeDrawer(){var body=$('#drawerBody');if(body){$$('[data-secret-value]',body).forEach(function(i){i.value=''});body.innerHTML='';body.onclick=null}
 var foot=$('#drawerFoot');if(foot){foot.innerHTML='';foot.onclick=null}$('#drawer').hidden=true;$('#drawerScrim').hidden=true}
 $('#drawerClose').onclick=closeDrawer;$('#drawerScrim').onclick=closeDrawer;
-function miniA4(sel,fields,data){requestAnimationFrame(function(){var w=$(sel);if(!w)return;
+function miniA4(sel,fields,data){var w=$(sel);if(!w)return;requestAnimationFrame(function(){if(!w.isConnected)return;
 var c=paintSheet(sel+' .sc',fields,'review',data);if(!c)return;
 var z=w.clientWidth/SPX;w.style.height=(parseFloat(c.dataset.sheetH||PH)*MM*z)+'px';
 c.style.transform='scale('+z+')';c.style.transformOrigin='0 0'})}
@@ -1341,7 +1332,12 @@ if(S.fill.mode==='paper')Object.assign(S.fill.data,collectFill($('#fillCanvas'),
 var e=validateFill();
 if(Object.keys(e).length){var firstError=Object.keys(e)[0],passwordErrorField=S.fill.fields.filter(function(f){return isCredentialField(f)&&e[f.name]})[0];
 markErrors();focusErr(passwordErrorField?passwordErrorField.name:firstError);
-if(passwordErrorField)showPasswordPolicyPopup(passwordErrorField);else toast(e[firstError],{type:'warn'});return}
+if(passwordErrorField){
+var n=passwordErrorField.name,msg=e[n];
+if(!String(S.fill.data[n]||'').trim())msg='กรุณากรอกรหัสผ่าน';
+else if(msg!=='ข้อความยาวเกินไป')msg=passwordPolicyToastText(passwordErrorField);
+toast(msg,{type:'warn',ms:7000,passwordWarning:true})
+}else toast(e[firstError],{type:'warn'});return}
 if(!isUuid(S.fill.tpl)){toast('ฟอร์มร่างยังส่งจริงไม่ได้ — ให้ผู้ดูแลบันทึกและเผยแพร่ก่อน',{type:'warn'});return}
 var t=tpl(S.fill.tpl),data=Object.assign({},S.fill.data),btn=$('#fillSend'),oldText=btn.textContent;
 var idempotencyKey=S.fill.idempotencyKey||requestUuid();S.fill.idempotencyKey=idempotencyKey;S.fill.submitPending=true;S.fill.submitUncertain=false;
@@ -1427,6 +1423,7 @@ $('#fillSimple').addEventListener('input',simpleInput);
 $('#fillSimple').addEventListener('change',simpleInput);
 $('#fillSimple').addEventListener('click',togglePassword);
 $('#fillCanvas').addEventListener('click',togglePassword);
+$('#pvCanvas').addEventListener('click',togglePassword);
 function paperInput(e){var t=e.target,n=t.dataset&&t.dataset.fname;if(!n)return;
 var f=S.fill.fields.filter(function(x){return x.name===n})[0];if(!f)return;
 if(f.field_type==='radio'||f.field_type==='checkbox'){var box=$('#fillCanvas').querySelector('[data-fid="'+cssEsc(f.id)+'"]');
@@ -1855,7 +1852,7 @@ var b=S.b,f=b.fields.filter(function(x){return x.id===b.sel})[0];if(!f)return;
 if(key==='picklogo'){$('#logoFile').dataset.target='field';$('#logoFile').dataset.fid=f.id;$('#logoFile').click();return}
 if(key==='sync_mode'&&e.type==='input')return;
 if(!b.armed){pushUndo();b.armed=true;setTimeout(function(){b.armed=false},900)}
-if(key==='sync_mode'){var mode=el.value,next='';if(mode==='submitter_name')next=SYNC_SUBMITTER_NAME;else if(mode==='submitter_cid')next=SYNC_SUBMITTER_CID;else if(mode==='group'&&f.sync_group.indexOf('__')!==0)next=String(f.sync_group||('sync_'+String(f.name||'field').replace(/[^a-z0-9_]/gi,'_'))).slice(0,80);
+if(key==='sync_mode'){var mode=el.value,next='';if(mode==='submitter_name')next=SYNC_SUBMITTER_NAME;else if(mode==='submitter_cid')next=SYNC_SUBMITTER_CID;else if(mode==='group'&&String(f.sync_group||'').indexOf('__')!==0)next=String(f.sync_group||('sync_'+String(f.name||'field').replace(/[^a-z0-9_]/gi,'_'))).slice(0,80);
 if(next!==f.sync_group){f.sync_group=next;LAYOUT.sig='';markDirty();renderLayers();paintBadges()}renderControls();return}
 applyProp(f,key,el)}
 function applyProp(f,key,el){var changed=false;
@@ -2324,18 +2321,19 @@ return runSubmissionAction(ids,function(s){return{action:on?'archiveSubmission':
 function attachCredentialValues(data,rows){var out=Object.assign({},data||{});(rows||[]).forEach(function(r){out[r.name]=r.value});return out}
 function printSub(id){var s=sub(id);if(!s)return;
 rawApi('recordSubmissionAuditEvent',{id:id,eventType:'PRINTED'},true).then(function(){return ensureFields(s.template_id)}).then(function(t){if(!t||!(t.fields||[]).length){toast('ไม่พบฟิลด์ต้นฉบับ',{type:'warn'});return}
+if(!t.fields.some(isCredentialField))return printSheet(t.fields,s.data,t.name+' · #'+refOf(s));
 return rawApi('getSubmissionCredentials',{id:id},true).then(function(rows){printSheet(t.fields,attachCredentialValues(s.data,rows),t.name+' · #'+refOf(s))})})
 .catch(function(e){toast('บันทึกประวัติการพิมพ์หรือโหลดรหัสผ่านไม่สำเร็จ: '+e.message,{type:'bad'})})}
 function auditEventLabel(row){var d=row.details||{},map={SUBMISSION_CREATED:'รับคำขอเข้าระบบ',STATUS_CHANGED:'เปลี่ยนสถานะ '+(ST[d.from]||d.from||'')+' → '+(ST[d.to]||d.to||''),ARCHIVED:'เก็บเข้าคลังถาวร',UNARCHIVED:'คืนจากคลังถาวร',PRINTED:'พิมพ์เอกสาร',CREDENTIALS_VIEWED:'เปิดดูข้อมูลรหัสผ่าน'};
 return map[row.event_type]||row.event_type}
-function loadSubmissionAudit(id,fallback){rawApi('getSubmissionAuditHistory',{id:id},true).then(function(rows){var host=$('#auditHistory');if(!host||$('#drawer').hidden)return;
+function loadSubmissionAudit(id,fallback){var host=$('#auditHistory');rawApi('getSubmissionAuditHistory',{id:id},true).then(function(rows){if(!host||!host.isConnected||$('#drawer').hidden)return;
 rows=Array.isArray(rows)?rows:[];host.innerHTML=rows.length?rows.map(function(r){return '<div class="fval"><span>'+fdate(r.created_at)+'</span><b>'+esc(auditEventLabel(r))+' · '+esc(r.actor_role==='ADMIN'?'ผู้ดูแล '+String(r.actor_user_id||'').slice(0,8):'ผู้ใช้')+'</b></div>'}).join(''):(fallback||'<p class="note">ยังไม่มีประวัติ</p>')})
-.catch(function(e){var host=$('#auditHistory');if(host&&!$('#drawer').hidden)host.innerHTML=fallback||'<p class="note">โหลดประวัติไม่สำเร็จ: '+esc(e.message)+'</p>'})}
+.catch(function(e){if(host&&host.isConnected&&!$('#drawer').hidden)host.innerHTML=fallback||'<p class="note">โหลดประวัติไม่สำเร็จ: '+esc(e.message)+'</p>'})}
 function subDrawer(id){var s=sub(id);if(!s)return;var t=tpl(s.template_id),busy=pendingSubmissionActions.has(id);
 var tl=[{c:'',t:'ยื่นคำขอเข้าระบบ',at:s.created_at}];
 if(s.reviewed_at)tl.push({c:s.status==='APPROVED'?'ok':'bad',t:(s.status==='APPROVED'?'อนุมัติโดย ':'ไม่อนุมัติโดย ')+(s.reviewed_by||'ผู้ดูแล'),at:s.reviewed_at});
 if(s.archived_at)tl.push({c:'arch',t:'เก็บเข้าคลังถาวร',at:s.archived_at});
-var credentials=t?(t.fields||[]).filter(isCredentialField):[],vals=t?Object.keys(s.data||{}).filter(function(k){return k.charAt(0)!=='_'&&!(t.fields||[]).some(function(f){return isCredentialField(f)&&f.name===k})}).map(function(k){
+var vals=t?Object.keys(s.data||{}).filter(function(k){return k.charAt(0)!=='_'&&!(t.fields||[]).some(function(f){return isCredentialField(f)&&f.name===k})}).map(function(k){
 var f=(t.fields||[]).filter(function(y){return y.name===k})[0];
 return '<div class="fval"><span>'+esc((f&&f.label)||k)+'</span><b>'+esc(s.data[k]||'—')+'</b></div>'}).join(''):'';
 openDrawer('คำขอ #'+refOf(s),s.template_name,
@@ -2344,18 +2342,24 @@ openDrawer('คำขอ #'+refOf(s),s.template_name,
 '<dt>อ้างอิง</dt><dd><span class="ref" data-copy="'+esc(refOf(s))+'">#'+esc(refOf(s))+'</span></dd><dt>ส่งเมื่อ</dt><dd>'+fdate(s.created_at)+'</dd></dl>'+
 '<div class="dsec">ประวัติการดำเนินการ</div><div id="auditHistory">'+tl.map(function(x){return '<div class="fval"><span>'+fdate(x.at)+'</span><b>'+esc(x.t)+'</b></div>'}).join('')+'</div>'+
 '<div class="dsec">ข้อมูลที่กรอก</div>'+(vals||'<p class="note">ไม่มีข้อมูล</p>')+
-'<div class="dsec">รหัสผ่าน HOSxP · เฉพาะผู้ดูแล</div><div id="credentialValues">'+(credentials.length?'<p class="note">กำลังโหลดข้อมูลรหัสผ่าน…</p>':'<p class="note">คำขอนี้ไม่มีช่องรหัสผ่าน</p>')+'</div>'+
+'<div class="dsec">รหัสผ่าน HOSxP · เฉพาะผู้ดูแล</div><div id="credentialValues"><p class="note">กำลังโหลดข้อมูลรหัสผ่าน…</p></div>'+
 '<div class="dsec">เอกสาร A4</div><div class="ma4" id="dA4"><div class="sc"></div></div>',
 (s.status==='SUBMITTED'&&!s.archived_at?'<button class="btn ok" data-s="ok"'+(busy?' disabled':'')+'>'+ic('check')+'อนุมัติ</button><button class="btn bad" data-s="no"'+(busy?' disabled':'')+'>'+ic('x')+'ไม่อนุมัติ</button>':'')+
 '<button class="btn" data-s="history">ประวัติ</button><button class="btn pri" data-s="print">'+ic('print')+'พิมพ์</button><button class="btn" data-s="dl">'+ic('dl')+'ดาวน์โหลด</button>'+
 '<button class="btn arch" data-s="arch"'+(busy?' disabled':'')+'>'+ic(s.archived_at?'undo':'arch')+(s.archived_at?'คืนคลัง':'เก็บถาวร')+'</button>');
-ensureFields(s.template_id).then(function(tt){if(tt)miniA4('#dA4',tt.fields||[],s.data)});
 loadSubmissionAudit(id,'<p class="note">ยังไม่มีประวัติจากระบบก่อนเปิดใช้ audit log</p>');
-if(credentials.length)rawApi('getSubmissionCredentials',{id:id},true).then(function(rows){var host=$('#credentialValues');if(!host||$('#drawer').hidden)return;
+var host=$('#credentialValues');
+ensureFields(s.template_id,false,true).then(function(tt){
+if(!host.isConnected||$('#drawer').hidden)return;
+if(!tt)throw new Error('ไม่พบฟอร์มต้นฉบับ');
+miniA4('#dA4',tt.fields||[],s.data);
+if(!(tt.fields||[]).some(isCredentialField)){host.textContent='คำขอนี้ไม่มีช่องรหัสผ่าน';return}
+return rawApi('getSubmissionCredentials',{id:id},true).then(function(rows){
+if(!host.isConnected||$('#drawer').hidden)return;
 if(!rows||!rows.length){host.textContent='ไม่พบข้อมูลรหัสผ่านในคำขอนี้';return}
 host.innerHTML=rows.map(function(r){return '<div class="fval"><span>'+esc(r.label||r.name)+'</span><div class="pw-box"><input class="fin" type="password" readonly autocomplete="off" data-secret-value="1" value="'+esc(r.value)+'"><button class="pw-toggle" type="button" data-pw-toggle="1">แสดง</button></div></div>'}).join('');
-var tt=tpl(s.template_id);if(tt)miniA4('#dA4',tt.fields||[],attachCredentialValues(s.data,rows))
-}).catch(function(e){var host=$('#credentialValues');if(host&&!$('#drawer').hidden)host.textContent='โหลดรหัสผ่านไม่สำเร็จ: '+e.message});
+miniA4('#dA4',tt.fields||[],attachCredentialValues(s.data,rows))
+})}).catch(function(e){if(host.isConnected&&!$('#drawer').hidden)host.textContent='โหลดรหัสผ่านไม่สำเร็จ: '+e.message});
 $('#drawerBody').onclick=function(e){var c=e.target.closest('[data-copy]');
 togglePassword(e);
 if(c){if(navigator.clipboard)navigator.clipboard.writeText(c.dataset.copy);toast('คัดลอกแล้ว',{type:'ok'})}};
@@ -2364,7 +2368,7 @@ if(k==='ok'||k==='no'){setStatus([id],k==='ok'?'APPROVED':'REJECTED');closeDrawe
 else if(k==='history')loadSubmissionAudit(id);
 else if(k==='print')printSub(id);
 else if(k==='dl'){var tt=tpl(s.template_id);if(!tt||!(tt.fields||[]).length){toast('ไม่มีฟิลด์',{type:'warn'});return}
-download(sheetHTML(tt.fields,s.data,tt.name+' #'+refOf(s),false),fname(tt.name)+'_'+refOf(s)+'.html');toast('ดาวน์โหลดเอกสารแล้ว (ไม่รวมรหัสผ่าน)',{type:'ok'})}
+download(sheetHTML(tt.fields,safeSubmissionData(s.data,tt.fields),tt.name+' #'+refOf(s),false),fname(tt.name)+'_'+refOf(s)+'.html');toast('ดาวน์โหลดเอกสารแล้ว (ไม่รวมรหัสผ่าน)',{type:'ok'})}
 else if(k==='arch'){setArch([id],!s.archived_at);closeDrawer()}}}
 function vMine(v){var f=S.mine,me=S.me||'ผู้ดูแลระบบ';
 var list=DB.submissions.filter(function(s){return s.submitted_by_name===me&&(f.status==='all'||s.status===f.status)&&
@@ -2467,10 +2471,13 @@ v.innerHTML=head('password','')+'<section class="card" style="max-width:760px;pa
 '<p class="note" style="margin:12px 0 18px">ค่าเริ่มต้น 8 ตัว · ไม่บังคับตัวพิมพ์เล็กหรือพิมพ์ใหญ่ · ผู้กรอกและ Admin สามารถดูรหัสผ่านได้ตามขั้นตอนของแต่ละหน้าจอ</p>'+
 '<button class="btn pri" id="pwPolicySave">บันทึกกฎรหัสผ่าน</button></section>';
 var input=$('#pwMinLength'),button=$('#pwPolicySave');
-rawApi('getPasswordPolicy',{},false).then(function(p){applyPasswordPolicy(p);if(input&&S.sec==='password')input.value=PASSWORD_POLICY.minLength}).catch(function(){});
+input.disabled=button.disabled=true;
+rawApi('getPasswordPolicy',{},false).then(function(p){if(!input.isConnected)return;
+applyPasswordPolicy(p);input.value=PASSWORD_POLICY.minLength;input.disabled=button.disabled=false})
+.catch(function(){if(input.isConnected)toast('โหลดกฎรหัสผ่านไม่สำเร็จ กรุณาเปิดเมนูนี้อีกครั้ง',{type:'warn'})});
 button.onclick=function(){var n=Number(input.value);if(!Number.isInteger(n)||n<8||n>64){toast('กำหนดได้ตั้งแต่ 8 ถึง 64 ตัว',{type:'warn'});input.focus();return}
-button.disabled=true;rawApi('updatePasswordPolicy',{policy:{minLength:n}},true).then(function(p){applyPasswordPolicy(p);invalidate('getPasswordPolicy');toast('บันทึกกฎรหัสผ่านแล้ว',{type:'ok'})})
-.catch(function(e){toast('บันทึกกฎรหัสผ่านไม่สำเร็จ: '+e.message,{type:'bad'})}).then(function(){button.disabled=false})}}
+input.disabled=button.disabled=true;rawApi('updatePasswordPolicy',{policy:{minLength:n}},true).then(function(p){applyPasswordPolicy(p);input.value=PASSWORD_POLICY.minLength;toast('บันทึกกฎรหัสผ่านแล้ว',{type:'ok'})})
+.catch(function(e){toast('บันทึกกฎรหัสผ่านไม่สำเร็จ: '+e.message,{type:'bad'})}).then(function(){input.disabled=button.disabled=false})}}
 function vBrand(v){var l=DB.logo;
 v.innerHTML=head('brand')+'<div class="bgrid"><div><div class="lst">'+(l?'<img src="'+esc(l)+'" alt="ตราสัญลักษณ์">':'<span class="lph">ด</span>')+'</div>'+
 '<div class="drop" id="drop" style="margin-top:12px"><div style="color:var(--p5);margin-bottom:8px">'+ic('image',26)+'</div>'+
